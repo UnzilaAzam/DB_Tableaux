@@ -1,0 +1,445 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard — Tableaux{% endblock %}
+{% block extra_head %}
+<style>
+.dash-wrap { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
+.dash-header {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  flex-wrap: wrap; gap: 1rem;
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.dash-welcome { font-size: 2rem; font-weight: 300; }
+.dash-welcome em { font-style: italic; color: var(--gold); }
+</style>
+{% endblock %}
+{% block content %}
+<div class="dash-wrap">
+  <div class="dash-header">
+    <div>
+      <div class="dash-welcome">Good day, <em id="cust-name">—</em></div>
+      <div class="text-muted">Manage your reservations and orders</div>
+    </div>
+    <button class="btn btn-gold" onclick="openModal('reserve-modal')">+ New Reservation</button>
+  </div>
+
+  <div class="tabs" id="customer-tabs">
+    <button class="tab-btn active" data-tab="tab-reservations">Reservations</button>
+    <button class="tab-btn" data-tab="tab-orders">Order History</button>
+    <button class="tab-btn" data-tab="tab-menu">Menu</button>
+    <button class="tab-btn" data-tab="tab-reviews">Reviews</button>
+  </div>
+
+  <!-- Reservations -->
+  <div class="tab-panel active" id="tab-reservations">
+    <div class="card">
+      <div class="flex-between mb-2">
+        <div class="card-title" style="border:none;margin:0;padding:0">My Reservations</div>
+        <button class="btn btn-ghost btn-sm" onclick="loadReservations()">↻ Refresh</button>
+      </div>
+      <div id="reservations-body"><div class="loading"><span class="spin"></span> Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- Orders -->
+  <div class="tab-panel" id="tab-orders">
+    <div class="card">
+      <div class="card-title">Order History</div>
+      <div id="orders-body"><div class="loading"><span class="spin"></span> Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- Menu -->
+  <div class="tab-panel" id="tab-menu">
+    <div class="flex-between mb-2">
+      <h3 class="section-title" style="margin:0;font-size:1.4rem">Browse <em>Menu</em></h3>
+      <select id="menu-restaurant-select" style="width:220px" onchange="loadMenu()">
+        <option value="">Select Restaurant…</option>
+      </select>
+    </div>
+    <div id="menu-body"></div>
+  </div>
+
+  <!-- Reviews -->
+  <div class="tab-panel" id="tab-reviews">
+    <div class="flex-between mb-2">
+      <h3 class="section-title" style="margin:0;font-size:1.4rem">Reviews</h3>
+      <button class="btn btn-gold btn-sm" onclick="openModal('review-modal')">Write a Review</button>
+    </div>
+    <div class="form-group">
+      <label>View reviews for</label>
+      <select id="review-restaurant-select" style="width:240px" onchange="loadReviews()">
+        <option value="">Select Restaurant…</option>
+      </select>
+    </div>
+    <div id="reviews-body"></div>
+  </div>
+</div>
+
+<!-- RESERVATION MODAL -->
+<div class="modal-overlay" id="reserve-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('reserve-modal')">✕</button>
+    <h2>New Reservation</h2>
+    <div class="form-group">
+      <label>Restaurant</label>
+      <select id="r-restaurant" onchange="onRestaurantChange()">
+        <option value="">Choose restaurant…</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Date</label>
+      <input type="date" id="r-date" min="" onchange="onSearchChange()">
+    </div>
+    <div class="form-group">
+      <label>Time</label>
+      <input type="time" id="r-time" onchange="onSearchChange()">
+    </div>
+    <div class="form-group">
+      <label>Party Size</label>
+      <input type="number" id="r-party" min="1" max="20" value="2" onchange="onSearchChange()">
+    </div>
+    <div id="table-search-area"></div>
+    <div class="form-group" id="special-req-group" style="display:none">
+      <label>Special Requests</label>
+      <textarea id="r-special" placeholder="Allergies, celebrations, seating preferences…"></textarea>
+    </div>
+    <div id="r-confirm-area"></div>
+  </div>
+</div>
+
+<!-- ORDER MODAL -->
+<div class="modal-overlay" id="order-modal">
+  <div class="modal" style="width:min(640px,95vw)">
+    <button class="modal-close" onclick="closeModal('order-modal')">✕</button>
+    <h2>Place Order</h2>
+    <p class="text-muted mb-2" id="order-modal-subtitle"></p>
+    <div id="order-menu-body"></div>
+    <hr class="divider">
+    <div class="flex-between">
+      <div>
+        <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--muted);text-transform:uppercase">Total</div>
+        <div id="order-total" style="font-size:1.5rem;color:var(--gold)">PKR 0</div>
+      </div>
+      <button class="btn btn-gold" onclick="submitOrder()">Confirm Order</button>
+    </div>
+  </div>
+</div>
+
+<!-- REVIEW MODAL -->
+<div class="modal-overlay" id="review-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('review-modal')">✕</button>
+    <h2>Write a Review</h2>
+    <div class="form-group">
+      <label>Restaurant</label>
+      <select id="rv-restaurant"><option value="">Choose…</option></select>
+    </div>
+    <div class="form-group">
+      <label>Rating</label>
+      <div class="star-picker" id="star-picker">
+        <span data-v="1">★</span><span data-v="2">★</span>
+        <span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Comment</label>
+      <textarea id="rv-comment" placeholder="Share your dining experience…"></textarea>
+    </div>
+    <button class="btn btn-gold" onclick="submitReview()">Post Review</button>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let restaurants = [];
+let selectedTableId = null;
+let orderItems = {};
+let orderRestaurantId = null;
+let orderReservationId = null;
+let selectedRating = 0;
+
+// Init 
+(async () => {
+  const me = await api('/api/auth/me');
+  if (!me.success || me.data.role !== 'customer') { window.location.href='/login'; return; }
+  document.getElementById('cust-name').textContent = me.data.name.split(' ')[0];
+
+  initTabs('#customer-tabs');
+  document.querySelector('[data-tab="tab-orders"]').addEventListener('click', loadOrders);
+  document.querySelector('[data-tab="tab-menu"]').addEventListener('click', loadMenuRestaurants);
+  document.querySelector('[data-tab="tab-reviews"]').addEventListener('click', loadReviewRestaurants);
+
+  const rj = await api('/api/restaurants');
+  restaurants = rj.data || [];
+  
+  // Populate restaurant selects
+  ['r-restaurant','rv-restaurant'].forEach(id => {
+    const sel = document.getElementById(id);
+    restaurants.forEach(r => {
+      const o = document.createElement('option');
+      o.value = r.restaurant_id; o.textContent = r.name;
+      sel.appendChild(o);
+    });
+  });
+
+  // Set min date to today
+  document.getElementById('r-date').min = new Date().toISOString().split('T')[0];
+
+  loadReservations();
+
+  // Star picker
+  const picker = document.getElementById('star-picker');
+  picker.querySelectorAll('span').forEach(s => {
+    s.addEventListener('click', () => {
+      selectedRating = +s.dataset.v;
+      picker.querySelectorAll('span').forEach((x,i) => x.classList.toggle('on', i < selectedRating));
+    });
+  });
+})();
+
+// Reservations
+async function loadReservations() {
+  const j = await api('/api/reservations/mine');
+  const el = document.getElementById('reservations-body');
+  if (!j.success || !j.data.length) {
+    el.innerHTML = '<p class="empty-state">No reservations yet. Make your first one!</p>';
+    return;
+  }
+  el.innerHTML = `<table class="tbl">
+    <thead><tr>
+      <th>Date</th><th>Time</th><th>Restaurant</th><th>Table</th>
+      <th>Party</th><th>Status</th><th>Notes</th><th>Actions</th>
+    </tr></thead>
+    <tbody>${j.data.map(r => `<tr>
+      <td>${r.reservation_date}</td>
+      <td style="font-family:var(--font-mono);font-size:.8rem">${r.reservation_time}</td>
+      <td>${r.restaurant_name}</td>
+      <td>${r.table_number} <span style="color:var(--muted);font-size:.8rem">(${r.location})</span></td>
+      <td>${r.party_size}</td>
+      <td>${badge(r.status)}</td>
+      <td style="font-size:.85rem;color:var(--muted);font-style:italic">${r.special_requests||'—'}</td>
+      <td>
+        ${['PENDING','CONFIRMED'].includes(r.status) ? `<button class="btn btn-danger btn-sm" onclick="cancelReservation(${r.reservation_id})">Cancel</button>` : ''}
+        ${r.status==='CONFIRMED' ? `<button class="btn btn-gold btn-sm mt-1" onclick="openOrderModal(${r.reservation_id},${r.restaurant_name==='Aurora Bay'?1:2})">Order</button>` : ''}
+      </td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+async function cancelReservation(id) {
+  if (!confirm('Cancel this reservation?')) return;
+  const j = await api(`/api/reservations/${id}/cancel`, 'POST');
+  toast(j.success ? 'Reservation cancelled' : j.error, j.success ? 'success' : 'error');
+  if (j.success) loadReservations();
+}
+
+// Reservation Booking
+function onRestaurantChange() { onSearchChange(); }
+
+async function onSearchChange() {
+  const rid   = document.getElementById('r-restaurant').value;
+  const date  = document.getElementById('r-date').value;
+  const time  = document.getElementById('r-time').value;
+  const party = document.getElementById('r-party').value;
+  const area  = document.getElementById('table-search-area');
+  const specGroup = document.getElementById('special-req-group');
+  const confirmArea = document.getElementById('r-confirm-area');
+  selectedTableId = null;
+  confirmArea.innerHTML = '';
+  if (!rid || !date || !time || !party) { area.innerHTML = ''; specGroup.style.display='none'; return; }
+  area.innerHTML = '<div class="loading"><span class="spin"></span> Searching tables…</div>';
+  const j = await api(`/api/tables/available?restaurant_id=${rid}&date=${date}&time=${time}&capacity=${party}`);
+  if (!j.success || !j.data.length) {
+    area.innerHTML = '<p style="color:var(--rust);font-style:italic">No available tables for these criteria.</p>';
+    specGroup.style.display='none'; return;
+  }
+  area.innerHTML = `<label>Select a Table</label><div class="table-grid">${
+    j.data.map(t => `
+      <div class="table-card" data-id="${t.table_id}" onclick="selectTable(${t.table_id},this)">
+        <div class="tc-num">T${t.table_number}</div>
+        <div class="tc-cap">Seats ${t.capacity}</div>
+        <div class="tc-loc">${t.location}</div>
+      </div>
+    `).join('')
+  }</div>`;
+  specGroup.style.display = '';
+}
+
+function selectTable(id, el) {
+  selectedTableId = id;
+  document.querySelectorAll('.table-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('r-confirm-area').innerHTML =
+    `<button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:1rem" onclick="submitReservation()">Confirm Reservation</button>`;
+}
+
+async function submitReservation() {
+  if (!selectedTableId) { toast('Please select a table', 'error'); return; }
+  const j = await api('/api/reservations', 'POST', {
+    table_id: selectedTableId,
+    date: document.getElementById('r-date').value,
+    time: document.getElementById('r-time').value,
+    party_size: +document.getElementById('r-party').value,
+    special_requests: document.getElementById('r-special').value
+  });
+  toast(j.success ? 'Reservation created! Awaiting confirmation.' : j.error, j.success ? 'success' : 'error');
+  if (j.success) { closeModal('reserve-modal'); loadReservations(); }
+}
+
+// Orders
+async function loadOrders() {
+  const j = await api('/api/orders/mine');
+  const el = document.getElementById('orders-body');
+  if (!j.success || !j.data.length) { el.innerHTML = '<p class="empty-state">No orders yet.</p>'; return; }
+  el.innerHTML = `<table class="tbl">
+    <thead><tr><th>Order #</th><th>Date</th><th>Restaurant</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
+    <tbody>${j.data.map(o => `<tr>
+      <td style="font-family:var(--font-mono)">#${o.order_id}</td>
+      <td>${o.order_date}</td>
+      <td>${o.restaurant_name}</td>
+      <td style="font-size:.82rem;max-width:260px">${o.items}</td>
+      <td style="font-family:var(--font-mono);color:var(--gold)">PKR ${Number(o.total).toLocaleString()}</td>
+      <td>${badge(o.status)}</td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+// Order from Reservation
+async function openOrderModal(reservationId, restId) {
+  orderItems = {}; orderRestaurantId = restId; orderReservationId = reservationId;
+  document.getElementById('order-modal-subtitle').textContent = `Reservation #${reservationId}`;
+  document.getElementById('order-total').textContent = 'PKR 0';
+  openModal('order-modal');
+  const j = await api(`/api/menu/${restId}`);
+  if (!j.success) { document.getElementById('order-menu-body').innerHTML = '<p>Failed to load menu.</p>'; return; }
+  const cats = {};
+  j.data.filter(i => i.is_available).forEach(item => { (cats[item.category]=cats[item.category]||[]).push(item); });
+  let html = '';
+  for (const [cat, items] of Object.entries(cats)) {
+    html += `<p class="category-label">${cat}</p>`;
+    items.forEach(i => {
+      html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--cream)">
+        <div>
+          <div style="font-size:.95rem">${i.name}</div>
+          <div style="font-family:var(--font-mono);font-size:.75rem;color:var(--gold)">PKR ${Number(i.price).toLocaleString()}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:.5rem">
+          <button class="btn btn-ghost btn-sm" onclick="adjustQty(${i.item_id},${i.price},-1)">−</button>
+          <span id="qty-${i.item_id}" style="font-family:var(--font-mono);width:20px;text-align:center">0</span>
+          <button class="btn btn-ghost btn-sm" onclick="adjustQty(${i.item_id},${i.price},1)">+</button>
+        </div>
+      </div>`;
+    });
+  }
+  document.getElementById('order-menu-body').innerHTML = html;
+}
+
+function adjustQty(itemId, price, delta) {
+  orderItems[itemId] = orderItems[itemId] || {quantity:0, price};
+  orderItems[itemId].quantity = Math.max(0, orderItems[itemId].quantity + delta);
+  document.getElementById(`qty-${itemId}`).textContent = orderItems[itemId].quantity;
+  const total = Object.values(orderItems).reduce((s,v) => s + v.quantity*v.price, 0);
+  document.getElementById('order-total').textContent = 'PKR ' + total.toLocaleString();
+}
+
+async function submitOrder() {
+  const items = Object.entries(orderItems)
+    .filter(([,v]) => v.quantity > 0)
+    .map(([id,v]) => ({item_id:+id, quantity:v.quantity}));
+  if (!items.length) { toast('Add at least one item', 'error'); return; }
+  const j = await api('/api/orders', 'POST', {
+    reservation_id: orderReservationId,
+    restaurant_id: orderRestaurantId,
+    items
+  });
+  toast(j.success ? 'Order placed!' : j.error, j.success ? 'success' : 'error');
+  if (j.success) { closeModal('order-modal'); loadOrders(); }
+}
+
+// Menu
+function loadMenuRestaurants() {
+  const sel = document.getElementById('menu-restaurant-select');
+  sel.innerHTML = '<option value="">Select Restaurant…</option>';
+  restaurants.forEach(r => {
+    const o = document.createElement('option'); o.value=r.restaurant_id; o.textContent=r.name; sel.appendChild(o);
+  });
+}
+
+async function loadMenu() {
+  const rid = document.getElementById('menu-restaurant-select').value;
+  const el = document.getElementById('menu-body');
+  if (!rid) { el.innerHTML=''; return; }
+  el.innerHTML = '<div class="loading"><span class="spin"></span> Loading…</div>';
+  const j = await api(`/api/menu/${rid}`);
+  if (!j.success) { el.innerHTML='<p>Failed to load.</p>'; return; }
+  const cats = {};
+  j.data.forEach(item => { (cats[item.category]=cats[item.category]||[]).push(item); });
+  let html = '';
+  for (const [cat, items] of Object.entries(cats)) {
+    html += `<p class="category-label">${cat}</p><div class="menu-grid">`;
+    items.forEach(i => {
+      html += `<div class="menu-item ${i.is_available?'':'unavailable'}">
+        <div class="menu-item-name">${i.name}</div>
+        <div class="menu-item-desc">${i.description||''}</div>
+        <div class="menu-item-footer">
+          <span class="menu-item-price">PKR ${Number(i.price).toLocaleString()}</span>
+          ${i.is_available ? '' : '<span class="badge badge-cancelled">Unavailable</span>'}
+        </div>
+      </div>`;
+    });
+    html += '</div>';
+  }
+  el.innerHTML = html;
+}
+
+// Reviews
+function loadReviewRestaurants() {
+  const sel = document.getElementById('review-restaurant-select');
+  sel.innerHTML = '<option value="">Select Restaurant…</option>';
+  restaurants.forEach(r => {
+    const o = document.createElement('option'); o.value=r.restaurant_id; o.textContent=r.name; sel.appendChild(o);
+  });
+}
+
+async function loadReviews() {
+  const rid = document.getElementById('review-restaurant-select').value;
+  const el = document.getElementById('reviews-body');
+  if (!rid) { el.innerHTML=''; return; }
+  el.innerHTML = '<div class="loading"><span class="spin"></span></div>';
+  const j = await api(`/api/reviews/${rid}`);
+  if (!j.success || !j.data.length) { el.innerHTML='<p class="empty-state">No reviews yet. Be the first!</p>'; return; }
+  el.innerHTML = j.data.map(r => `
+    <div class="card" style="margin-bottom:1rem">
+      <div class="flex-between mb-1">
+        <strong>${r.customer_name}</strong>
+        <span class="stars">${renderStars(r.rating)}</span>
+      </div>
+      <p style="font-style:italic;color:var(--muted)">${r.comment||'—'}</p>
+      <p style="font-family:var(--font-mono);font-size:.65rem;color:var(--muted);margin-top:.5rem">${r.review_date}</p>
+    </div>
+  `).join('');
+}
+
+// Populate rv-restaurant on modal open
+document.getElementById('review-modal').addEventListener('click', () => {
+  const sel = document.getElementById('rv-restaurant');
+  if (sel.options.length <= 1) {
+    restaurants.forEach(r => {
+      const o = document.createElement('option'); o.value=r.restaurant_id; o.textContent=r.name; sel.appendChild(o);
+    });
+  }
+});
+
+async function submitReview() {
+  const rid = document.getElementById('rv-restaurant').value;
+  const comment = document.getElementById('rv-comment').value;
+  if (!rid || !selectedRating) { toast('Select restaurant and rating', 'error'); return; }
+  const j = await api('/api/reviews', 'POST', {restaurant_id:+rid, rating:selectedRating, comment});
+  toast(j.success ? 'Review posted!' : j.error, j.success ? 'success' : 'error');
+  if (j.success) { closeModal('review-modal'); loadReviews(); }
+}
+</script>
+{% endblock %}

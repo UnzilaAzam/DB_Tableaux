@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}Staff Dashboard — Tableaux{% endblock %}
+{% block extra_head %}
+<style>
+.dash-wrap { max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem; }
+.dash-header {
+  display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem;
+  margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border);
+}
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .4rem; }
+.dot-placed { background: #f59e0b; }
+.dot-preparing { background: #f97316; }
+.dot-served { background: #10b981; }
+.order-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+  padding: 1rem; margin-bottom: .75rem;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+  transition: box-shadow .2s;
+}
+.order-card:hover { box-shadow: var(--shadow); }
+.order-card.status-preparing { border-left: 3px solid #f97316; }
+.order-card.status-placed    { border-left: 3px solid #f59e0b; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="dash-wrap">
+  <div class="dash-header">
+    <div>
+      <div style="font-size:2rem;font-weight:300">Staff <em style="font-style:italic;color:var(--gold)">Dashboard</em></div>
+      <div class="text-muted" id="staff-info"></div>
+    </div>
+    <div class="flex gap-2">
+      <button class="btn btn-ghost btn-sm" onclick="loadAll()">↻ Refresh All</button>
+    </div>
+  </div>
+
+  <div class="tabs" id="staff-tabs">
+    <button class="tab-btn active" data-tab="tab-today">Today's Reservations</button>
+    <button class="tab-btn" data-tab="tab-orders">Live Orders</button>
+    <button class="tab-btn" data-tab="tab-menu">Menu Management</button>
+    <button class="tab-btn" data-tab="tab-performance">Menu Performance</button>
+  </div>
+
+  <!-- Today's Reservations -->
+  <div class="tab-panel active" id="tab-today">
+    <div class="card">
+      <div class="flex-between mb-2">
+        <div class="card-title" style="border:none;margin:0;padding:0">
+          Today's Reservations — <span id="today-date" style="color:var(--muted)"></span>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="loadTodayReservations()">↻</button>
+      </div>
+      <div id="today-res-body"><div class="loading"><span class="spin"></span></div></div>
+    </div>
+  </div>
+
+  <!-- Live Orders -->
+  <div class="tab-panel" id="tab-orders">
+    <div class="flex-between mb-2">
+      <h3 style="font-size:1.4rem;font-weight:300">Live <em style="font-style:italic;color:var(--gold)">Orders</em></h3>
+      <button class="btn btn-ghost btn-sm" onclick="loadOrders()">↻ Refresh</button>
+    </div>
+    <div id="orders-body"><div class="loading"><span class="spin"></span></div></div>
+  </div>
+
+  <!-- Menu Management -->
+  <div class="tab-panel" id="tab-menu">
+    <div class="card">
+      <div class="flex-between mb-2">
+        <div class="card-title" style="border:none;margin:0;padding:0">Menu Management</div>
+        <button class="btn btn-ghost btn-sm" onclick="loadMenuMgmt()">↻</button>
+      </div>
+      <p class="text-muted mb-2" style="font-style:italic">Toggle availability or update prices for your restaurant's menu items.</p>
+      <div id="menu-mgmt-body"><div class="loading"><span class="spin"></span></div></div>
+    </div>
+  </div>
+
+  <!-- Menu Performance -->
+  <div class="tab-panel" id="tab-performance">
+    <div class="card">
+      <div class="card-title">Menu Performance</div>
+      <div id="perf-body"><div class="loading"><span class="spin"></span></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- PRICE EDIT MODAL -->
+<div class="modal-overlay" id="price-modal">
+  <div class="modal" style="width:min(380px,95vw)">
+    <button class="modal-close" onclick="closeModal('price-modal')">✕</button>
+    <h2>Update Price</h2>
+    <p id="price-item-name" style="font-style:italic;color:var(--muted);margin-bottom:1.5rem"></p>
+    <input type="hidden" id="price-item-id">
+    <div class="form-group">
+      <label>New Price (PKR)</label>
+      <input type="number" id="price-value" min="0" step="10">
+    </div>
+    <button class="btn btn-gold" onclick="savePrice()">Save Price</button>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let myRestaurantId = null;
+
+(async () => {
+  const me = await api('/api/auth/me');
+  if (!me.success || !['staff','admin'].includes(me.data.role)) { window.location.href='/login'; return; }
+  myRestaurantId = me.data.restaurant_id;
+  document.getElementById('staff-info').textContent = `${me.data.name} · ${me.data.role.toUpperCase()}`;
+  document.getElementById('today-date').textContent = new Date().toDateString();
+
+  initTabs('#staff-tabs');
+  document.querySelector('[data-tab="tab-orders"]').addEventListener('click', loadOrders);
+  document.querySelector('[data-tab="tab-menu"]').addEventListener('click', loadMenuMgmt);
+  document.querySelector('[data-tab="tab-performance"]').addEventListener('click', loadPerformance);
+
+  loadTodayReservations();
+})();
+
+function loadAll() { loadTodayReservations(); loadOrders(); }
+
+// Today's Reservations
+async function loadTodayReservations() {
+  const j = await api('/api/reservations/today');
+  const el = document.getElementById('today-res-body');
+  if (!j.success || !j.data.length) {
+    el.innerHTML = '<p class="empty-state">No reservations for today.</p>'; return;
+  }
+  el.innerHTML = `<table class="tbl">
+    <thead><tr>
+      <th>#</th><th>Time</th><th>Customer</th><th>Phone</th>
+      <th>Table</th><th>Party</th><th>Status</th><th>Notes</th><th>Actions</th>
+    </tr></thead>
+    <tbody>${j.data.map(r => `<tr>
+      <td style="font-family:var(--font-mono)">${r.reservation_id}</td>
+      <td style="font-family:var(--font-mono);font-size:.85rem">${r.time_slot}</td>
+      <td><strong>${r.customer_name}</strong></td>
+      <td style="font-family:var(--font-mono);font-size:.78rem">${r.phone||'—'}</td>
+      <td>${r.table_number} <span style="color:var(--muted);font-size:.78rem">(${r.location})</span></td>
+      <td>${r.party_size}</td>
+      <td>${badge(r.status)}</td>
+      <td style="font-size:.82rem;color:var(--muted);font-style:italic;max-width:160px">${r.notes}</td>
+      <td>
+        <div style="display:flex;flex-direction:column;gap:.3rem">
+          ${r.status==='PENDING' ? `<button class="btn btn-gold btn-sm" onclick="updateResStatus(${r.reservation_id},'confirmed')">Confirm</button>` : ''}
+          ${r.status==='CONFIRMED' ? `<button class="btn btn-primary btn-sm" onclick="updateResStatus(${r.reservation_id},'completed')">Complete</button>` : ''}
+          ${['PENDING','CONFIRMED'].includes(r.status) ? `<button class="btn btn-danger btn-sm" onclick="updateResStatus(${r.reservation_id},'no_show')">No-show</button>` : ''}
+        </div>
+      </td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+async function updateResStatus(id, status) {
+  const j = await api(`/api/reservations/${id}/status`, 'POST', {status});
+  toast(j.success ? `Status updated to ${status}` : j.error, j.success ? 'success' : 'error');
+  if (j.success) loadTodayReservations();
+}
+
+// Live Orders
+async function loadOrders() {
+  const j = await api('/api/orders/active');
+  const el = document.getElementById('orders-body');
+  if (!j.success || !j.data.length) {
+    el.innerHTML = '<p class="empty-state">No active orders right now.</p>'; return;
+  }
+  el.innerHTML = j.data.map(o => `
+    <div class="order-card status-${o.status.toLowerCase()}">
+      <div style="flex:1">
+        <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.4rem">
+          <strong style="font-family:var(--font-mono)">#${o.order_id}</strong>
+          ${badge(o.status)}
+          ${o.table_number ? `<span style="font-size:.82rem;color:var(--muted)">Table ${o.table_number}</span>` : '<span style="font-size:.82rem;color:var(--muted)">Walk-in</span>'}
+        </div>
+        <div style="font-size:.9rem"><strong>${o.customer_name}</strong></div>
+        <div style="font-size:.82rem;color:var(--muted);margin-top:.3rem">${o.items}</div>
+        <div style="font-family:var(--font-mono);font-size:.78rem;color:var(--gold);margin-top:.3rem">PKR ${Number(o.total).toLocaleString()}</div>
+      </div>
+      <div>
+        ${o.status.toLowerCase() !== 'served' ? `<button class="btn btn-gold btn-sm" onclick="advanceOrder(${o.order_id})">→ Advance</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+async function advanceOrder(id) {
+  const j = await api(`/api/orders/${id}/advance`, 'POST');
+  toast(j.success ? `Order → ${j.data.new_status}` : j.error, j.success ? 'success' : 'error');
+  if (j.success) loadOrders();
+}
+
+// Menu Management
+async function loadMenuMgmt() {
+  const j = await api(`/api/menu/${myRestaurantId}`);
+  const el = document.getElementById('menu-mgmt-body');
+  if (!j.success || !j.data.length) { el.innerHTML='<p>No menu items.</p>'; return; }
+  el.innerHTML = `<table class="tbl">
+    <thead><tr><th>Item</th><th>Category</th><th>Price (PKR)</th><th>Available</th><th>Actions</th></tr></thead>
+    <tbody>${j.data.map(i => `<tr id="menu-row-${i.item_id}">
+      <td><strong>${i.name}</strong><div style="font-size:.8rem;color:var(--muted);font-style:italic">${(i.description||'').slice(0,60)}…</div></td>
+      <td><span class="badge badge-pending">${i.category}</span></td>
+      <td style="font-family:var(--font-mono)" id="price-cell-${i.item_id}">PKR ${Number(i.price).toLocaleString()}</td>
+      <td>
+        <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer;font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase">
+          <input type="checkbox" ${i.is_available?'checked':''} onchange="toggleItem(${i.item_id},this)">
+          ${i.is_available ? 'Available' : 'Unavailable'}
+        </label>
+      </td>
+      <td>
+        <button class="btn btn-ghost btn-sm" onclick="openPriceModal(${i.item_id},'${i.name.replace(/'/g,"\\'")}',${i.price})">Edit Price</button>
+      </td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+async function toggleItem(itemId, cb) {
+  const j = await api(`/api/menu/item/${itemId}/toggle`, 'POST');
+  toast(j.success ? (cb.checked ? 'Item available' : 'Item unavailable') : j.error, j.success ? 'success' : 'error');
+  if (!j.success) cb.checked = !cb.checked;
+}
+
+function openPriceModal(itemId, name, currentPrice) {
+  document.getElementById('price-item-id').value = itemId;
+  document.getElementById('price-item-name').textContent = name;
+  document.getElementById('price-value').value = currentPrice;
+  openModal('price-modal');
+}
+
+async function savePrice() {
+  const id = document.getElementById('price-item-id').value;
+  const price = document.getElementById('price-value').value;
+  const j = await api(`/api/menu/item/${id}/price`, 'POST', {price:+price});
+  toast(j.success ? 'Price updated' : j.error, j.success ? 'success' : 'error');
+  if (j.success) { closeModal('price-modal'); loadMenuMgmt(); }
+}
+
+// Performance
+async function loadPerformance() {
+  const j = await api('/api/staff/menu-performance');
+  const el = document.getElementById('perf-body');
+  if (!j.success || !j.data.length) { el.innerHTML='<p class="empty-state">No sales data.</p>'; return; }
+  const maxSold = Math.max(...j.data.map(r => r.total_sold));
+  el.innerHTML = `<table class="tbl">
+    <thead><tr><th>Item</th><th>Category</th><th>Price</th><th>Sold</th><th>Revenue</th><th>Popularity</th></tr></thead>
+    <tbody>${j.data.map(r => `<tr>
+      <td><strong>${r.name}</strong></td>
+      <td><span class="badge badge-pending">${r.category}</span></td>
+      <td style="font-family:var(--font-mono)">PKR ${Number(r.price).toLocaleString()}</td>
+      <td style="font-family:var(--font-mono)">${r.total_sold}</td>
+      <td style="font-family:var(--font-mono);color:var(--gold)">PKR ${Number(r.revenue).toLocaleString()}</td>
+      <td style="min-width:120px">
+        <div style="background:var(--cream);border-radius:20px;height:8px;overflow:hidden">
+          <div style="background:var(--gold);height:100%;width:${(r.total_sold/maxSold*100).toFixed(1)}%;border-radius:20px"></div>
+        </div>
+      </td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+</script>
+{% endblock %}

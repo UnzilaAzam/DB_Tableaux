@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}Tableaux — Fine Dining Reservations{% endblock %}
+{% block extra_head %}
+<style>
+.hero {
+  min-height: calc(100vh - 60px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 3rem 1.5rem;
+  background: 
+    radial-gradient(ellipse at 20% 50%, rgba(201,168,76,.08) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 20%, rgba(107,124,98,.06) 0%, transparent 50%),
+    var(--paper);
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23c9a84c' fill-opacity='0.04'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  opacity: .6;
+}
+.hero-eyebrow {
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+.hero-title {
+  font-size: clamp(3rem, 8vw, 6rem);
+  font-weight: 300;
+  line-height: 1.05;
+  letter-spacing: -.01em;
+  margin-bottom: .5rem;
+  position: relative;
+}
+.hero-title em {
+  font-style: italic;
+  color: var(--gold);
+}
+.hero-subtitle {
+  font-size: 1.25rem;
+  color: var(--muted);
+  font-style: italic;
+  margin-bottom: 3rem;
+  max-width: 480px;
+  position: relative;
+}
+.hero-actions {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  position: relative;
+}
+.restaurants-section {
+  padding: 4rem 2rem;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.rest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+.rest-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 2rem;
+  transition: box-shadow .25s, transform .25s;
+  position: relative;
+  overflow: hidden;
+}
+.rest-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--gold), var(--gold2));
+}
+.rest-card:hover { box-shadow: 0 8px 32px rgba(14,12,9,.1); transform: translateY(-3px); }
+.rest-name { font-size: 1.6rem; font-weight: 300; margin-bottom: .5rem; }
+.rest-address { font-size: .9rem; color: var(--muted); font-style: italic; margin-bottom: 1rem; }
+.rest-hours {
+  display: flex; align-items: center; gap: .5rem;
+  font-family: var(--font-mono); font-size: .72rem; color: var(--sage);
+  margin-bottom: 1.5rem;
+}
+.rest-actions { display: flex; gap: .75rem; flex-wrap: wrap; }
+
+.features {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 4rem 2rem;
+}
+.features-inner { max-width: 900px; margin: 0 auto; text-align: center; }
+.features-title { font-size: 2.2rem; font-weight: 300; color: var(--gold); margin-bottom: 3rem; }
+.feat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px,1fr)); gap: 2rem; }
+.feat { text-align: center; }
+.feat-icon { font-size: 2rem; margin-bottom: .75rem; }
+.feat-name { font-size: 1.1rem; margin-bottom: .4rem; }
+.feat-desc { font-size: .88rem; color: var(--muted); font-style: italic; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="hero">
+  <p class="hero-eyebrow">✦ Fine Dining Reservations ✦</p>
+  <h1 class="hero-title">Reserve Your<br><em>Perfect Table</em></h1>
+  <p class="hero-subtitle">Curated dining experiences at Aurora Bay and Ember District</p>
+  <div class="hero-actions">
+    <a href="/login" class="btn btn-primary" style="padding:.75rem 2.2rem;font-size:.8rem;">Reserve a Table</a>
+    <a href="/register" class="btn btn-ghost" style="padding:.75rem 2.2rem;font-size:.8rem;">Create Account</a>
+  </div>
+</div>
+
+<section class="restaurants-section">
+  <h2 class="section-title">Our <em>Restaurants</em></h2>
+  <div class="rest-grid" id="rest-grid"><div class="loading">Loading…</div></div>
+</section>
+
+<section class="features">
+  <div class="features-inner">
+    <h2 class="features-title">Everything You Need</h2>
+    <div class="feat-grid">
+      <div class="feat">
+        <div class="feat-icon">🍽</div>
+        <div class="feat-name">Instant Reservations</div>
+        <div class="feat-desc">Real-time table availability with instant confirmation</div>
+      </div>
+      <div class="feat">
+        <div class="feat-icon">📋</div>
+        <div class="feat-name">Browse the Menu</div>
+        <div class="feat-desc">Full menu with pricing before you even arrive</div>
+      </div>
+      <div class="feat">
+        <div class="feat-icon">⭐</div>
+        <div class="feat-name">Leave Reviews</div>
+        <div class="feat-desc">Share your dining experience with the community</div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const j = await api('/api/restaurants');
+  const grid = document.getElementById('rest-grid');
+  if (!j.success || !j.data.length) { grid.innerHTML = '<p class="empty-state">No restaurants found.</p>'; return; }
+
+  const session = await api('/api/auth/me');
+  const loggedIn = session.success;
+  const role = session.data?.role;
+
+  grid.innerHTML = j.data.map(r => `
+    <div class="rest-card">
+      <div class="rest-name">${r.name}</div>
+      <div class="rest-address">📍 ${r.address || '—'}</div>
+      <div class="rest-hours">🕐 ${r.opening_time||'—'} – ${r.closing_time||'—'}</div>
+      <div class="rest-actions">
+        <button class="btn btn-gold btn-sm" onclick="viewMenu(${r.restaurant_id},'${r.name}')">View Menu</button>
+        ${loggedIn && role==='customer' ? `<a href="/customer" class="btn btn-primary btn-sm">Book Table</a>` : `<a href="/login" class="btn btn-ghost btn-sm">Login to Book</a>`}
+      </div>
+    </div>
+  `).join('');
+})();
+
+let menuModal = null;
+async function viewMenu(rid, name) {
+  // create modal on the fly
+  let m = document.getElementById('menu-modal');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'menu-modal';
+    m.className = 'modal-overlay';
+    m.innerHTML = `<div class="modal" style="width:min(700px,95vw)">
+      <button class="modal-close" onclick="closeModal('menu-modal')">✕</button>
+      <h2 id="menu-modal-title"></h2>
+      <div id="menu-modal-body"></div>
+    </div>`;
+    document.body.appendChild(m);
+  }
+  document.getElementById('menu-modal-title').textContent = name + ' — Menu';
+  document.getElementById('menu-modal-body').innerHTML = '<div class="loading">Loading…</div>';
+  openModal('menu-modal');
+  const j = await api(`/api/menu/${rid}`);
+  if (!j.success) { document.getElementById('menu-modal-body').innerHTML = '<p>Failed to load menu.</p>'; return; }
+  const cats = {};
+  j.data.forEach(item => { (cats[item.category] = cats[item.category]||[]).push(item); });
+  let html = '';
+  for (const [cat, items] of Object.entries(cats)) {
+    html += `<p class="category-label">${cat}</p><div class="menu-grid">`;
+    items.forEach(i => {
+      html += `<div class="menu-item ${i.is_available?'':'unavailable'}">
+        <div class="menu-item-name">${i.name}</div>
+        <div class="menu-item-desc">${i.description||''}</div>
+        <div class="menu-item-footer">
+          <span class="menu-item-price">PKR ${Number(i.price).toLocaleString()}</span>
+          ${i.is_available ? '' : '<span class="badge badge-cancelled">Unavailable</span>'}
+        </div>
+      </div>`;
+    });
+    html += '</div>';
+  }
+  document.getElementById('menu-modal-body').innerHTML = html;
+}
+</script>
+{% endblock %}

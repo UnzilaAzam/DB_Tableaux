@@ -60,25 +60,24 @@ Both restaurants share a common **menu catalog**, and each sets its own **price 
 
 ```
 restaurant-reservation-system/
-├── README.md
-├── .gitignore
-├── database/
-│   ├── script1.sql        # Schema: tables, constraints, indexes
-│   ├── script2.sql        # Views, triggers, stored procedures
-│   ├── script3.sql        # Sample data for both restaurants
-│   └── script4.sql        # Example queries (note: contains UPDATE/DELETE)
-└── Tableaux/
-    ├── app.py             # Flask app and REST API
-    ├── requirements.txt
-    ├── hash.py            # Helper to generate bcrypt hashes
-    └── templates/
-        ├── base.html
-        ├── index.html
-        ├── login.html
-        ├── register.html
-        ├── customer.html
-        ├── staff.html
-        └── admin.html
+|--- README.md
+|--- database/
+│   |--- script1.sql        # Schema: tables, constraints, indexes
+│   |--- script2.sql        # Views, triggers, stored procedures
+│   |--- script3.sql        # Sample data for both restaurants
+│   |___ script4.sql        # Example queries (note: contains UPDATE/DELETE)
+|___ Tableaux/
+    |--- app.py             # Flask app and REST API
+    |--- requirements.txt
+    |--- hash.py            # Helper to generate bcrypt hashes
+    |___ templates/
+        |--- base.html
+        |--- index.html
+        |--- login.html
+        |--- register.html
+        |--- customer.html
+        |--- staff.html
+        |___ admin.html
 ```
 
 ---

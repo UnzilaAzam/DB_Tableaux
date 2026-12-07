@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block title %}Admin — Tableaux{% endblock %}
+{% block extra_head %}
+<style>
+.dash-wrap { max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem; }
+.bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin-top: 1rem; }
+.bar-col { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+.bar { background: var(--gold); border-radius: 3px 3px 0 0; width: 100%; min-height: 4px; transition: height .5s; }
+.bar-lbl { font-family: var(--font-mono); font-size: .55rem; color: var(--muted); text-align: center; white-space: nowrap; }
+.bar-val { font-family: var(--font-mono); font-size: .6rem; color: var(--gold); }
+</style>
+{% endblock %}
+{% block content %}
+<div class="dash-wrap">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:2rem;padding-bottom:1.5rem;border-bottom:1px solid var(--border)">
+    <div>
+      <div style="font-size:2rem;font-weight:300">Admin <em style="font-style:italic;color:var(--gold)">Analytics</em></div>
+      <div class="text-muted" id="admin-info"></div>
+    </div>
+    <button class="btn btn-ghost btn-sm" onclick="loadAll()">↻ Refresh All</button>
+  </div>
+
+  <!-- KPI row -->
+  <div class="kpi-grid mb-2" id="kpi-row">
+    <div class="kpi"><div class="kpi-val" id="kpi-reservations">—</div><div class="kpi-lbl">Total Reservations</div></div>
+    <div class="kpi"><div class="kpi-val" id="kpi-orders">—</div><div class="kpi-lbl">Total Orders</div></div>
+    <div class="kpi"><div class="kpi-val" id="kpi-revenue">—</div><div class="kpi-lbl">Total Revenue (PKR)</div></div>
+    <div class="kpi"><div class="kpi-val" id="kpi-avg">—</div><div class="kpi-lbl">Avg Order Value</div></div>
+    <div class="kpi"><div class="kpi-val" id="kpi-rating">—</div><div class="kpi-lbl">My Rating</div></div>
+  </div>
+
+  <div class="tabs" id="admin-tabs">
+    <button class="tab-btn active" data-tab="tab-overview">Overview</button>
+    <button class="tab-btn" data-tab="tab-revenue">Daily Revenue</button>
+    <button class="tab-btn" data-tab="tab-tables">Table Utilisation</button>
+    <button class="tab-btn" data-tab="tab-clv">Customers</button>
+    <button class="tab-btn" data-tab="tab-ratings">Ratings</button>
+  </div>
+
+  <!-- Overview -->
+  <div class="tab-panel active" id="tab-overview">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem">
+      <div class="card">
+        <div class="card-title">Reservation Status Breakdown</div>
+        <div id="res-status-body"><div class="loading"><span class="spin"></span></div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Top 5 Menu Items</div>
+        <div id="top-items-body"><div class="loading"><span class="spin"></span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Revenue -->
+  <div class="tab-panel" id="tab-revenue">
+    <div class="card">
+      <div class="card-title">Daily Revenue (Last 14 Days)</div>
+      <div id="revenue-body"><div class="loading"><span class="spin"></span></div></div>
+    </div>
+  </div>
+
+  <!-- Tables -->
+  <div class="tab-panel" id="tab-tables">
+    <div class="card">
+      <div class="card-title">Table Utilisation</div>
+      <div id="tables-body"><div class="loading"><span class="spin"></span></div></div>
+    </div>
+  </div>
+
+  <!-- Customers -->
+  <div class="tab-panel" id="tab-clv">
+    <div class="card">
+      <div class="card-title">Customer Lifetime Value</div>
+      <div id="clv-body"><div class="loading"><span class="spin"></span></div></div>
+    </div>
+  </div>
+
+  <!-- Ratings -->
+  <div class="tab-panel" id="tab-ratings">
+    <div class="card">
+      <div class="card-title">Restaurant Ratings</div>
+      <div id="ratings-body"><div class="loading"><span class="spin"></span></div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const me = await api('/api/auth/me');
+  if (!me.success || me.data.role !== 'admin') { window.location.href='/login'; return; }
+  document.getElementById('admin-info').textContent = `${me.data.name} · Admin`;
+
+  initTabs('#admin-tabs');
+  document.querySelector('[data-tab="tab-revenue"]').addEventListener('click', loadRevenue);
+  document.querySelector('[data-tab="tab-tables"]').addEventListener('click', loadTables);
+  document.querySelector('[data-tab="tab-clv"]').addEventListener('click', loadCLV);
+  document.querySelector('[data-tab="tab-ratings"]').addEventListener('click', loadRatings);
+
+  loadAll();
+})();
+
+async function loadAll() {
+  loadReport();
+  loadRevenue();
+  loadRatings();
+}
+
+async function loadReport() {
+  const j = await api('/api/admin/report');
+  if (!j.success) return;
+  const [statusRows, revenueRow, topItems] = j.data;
+
+  // KPIs from revenue summary
+  if (revenueRow && revenueRow[0]) {
+    const rv = revenueRow[0];
+    document.getElementById('kpi-orders').textContent   = rv.total_orders || 0;
+    document.getElementById('kpi-revenue').textContent  = Number(rv.total_revenue||0).toLocaleString();
+    document.getElementById('kpi-avg').textContent      = Number(rv.avg_order_value||0).toLocaleString();
+  }
+
+  // Reservation total from status rows
+  const totalRes = (statusRows||[]).reduce((s,r) => s + (r.total_count||0), 0);
+  document.getElementById('kpi-reservations').textContent = totalRes;
+
+  // Reservation status breakdown
+  const statusEl = document.getElementById('res-status-body');
+  if (statusRows && statusRows.length) {
+    statusEl.innerHTML = `<table class="tbl">
+      <thead><tr><th>Status</th><th>Count</th><th>Share</th></tr></thead>
+      <tbody>${statusRows.map(r => `<tr>
+        <td>${badge(r.status)}</td>
+        <td style="font-family:var(--font-mono)">${r.total_count}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:.5rem">
+            <div style="background:var(--cream);border-radius:20px;height:8px;overflow:hidden;flex:1">
+              <div style="background:var(--gold);height:100%;width:${(r.total_count/totalRes*100).toFixed(1)}%;border-radius:20px"></div>
+            </div>
+            <span style="font-family:var(--font-mono);font-size:.72rem;color:var(--muted)">${(r.total_count/totalRes*100).toFixed(0)}%</span>
+          </div>
+        </td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  // Top items
+  const topEl = document.getElementById('top-items-body');
+  if (topItems && topItems.length) {
+    const maxSold = Math.max(...topItems.map(r => r.total_sold));
+    topEl.innerHTML = topItems.map((r,i) => `
+      <div style="display:flex;align-items:center;gap:.75rem;padding:.5rem 0;${i?'border-top:1px solid var(--cream)':''}">
+        <div style="font-family:var(--font-mono);font-size:.8rem;color:var(--muted);width:20px">${i+1}</div>
+        <div style="flex:1">
+          <div style="font-size:.9rem">${r.name}</div>
+          <div style="background:var(--cream);border-radius:20px;height:6px;margin-top:.3rem">
+            <div style="background:var(--gold);height:100%;width:${(r.total_sold/maxSold*100).toFixed(1)}%;border-radius:20px"></div>
+          </div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-family:var(--font-mono);font-size:.78rem">${r.total_sold} sold</div>
+          <div style="font-family:var(--font-mono);font-size:.72rem;color:var(--gold)">PKR ${Number(r.revenue).toLocaleString()}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+}
+
+async function loadRevenue() {
+  const j = await api('/api/admin/daily-revenue');
+  const el = document.getElementById('revenue-body');
+  if (!j.success || !j.data.length) { el.innerHTML='<p class="empty-state">No revenue data.</p>'; return; }
+  const maxRev = Math.max(...j.data.map(r => r.daily_revenue));
+  const reversed = [...j.data].reverse();
+  const barsHtml = reversed.map(r => `
+    <div class="bar-col">
+      <div class="bar-val">PKR ${(r.daily_revenue/1000).toFixed(0)}k</div>
+      <div class="bar" style="height:${(r.daily_revenue/maxRev*100).toFixed(1)}px"></div>
+      <div class="bar-lbl">${r.order_date ? r.order_date.slice(5) : ''}</div>
+    </div>
+  `).join('');
+
+  el.innerHTML = `<div class="bar-chart">${barsHtml}</div>
+  <hr class="divider">
+  <table class="tbl">
+    <thead><tr><th>Date</th><th>Orders</th><th>Revenue (PKR)</th></tr></thead>
+    <tbody>${j.data.map(r => `<tr>
+      <td>${r.order_date}</td>
+      <td style="font-family:var(--font-mono)">${r.total_orders}</td>
+      <td style="font-family:var(--font-mono);color:var(--gold)">PKR ${Number(r.daily_revenue).toLocaleString()}</td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+async function loadTables() {
+  const j = await api('/api/admin/table-util');
+  const el = document.getElementById('tables-body');
+  if (!j.success || !j.data.length) { el.innerHTML='<p class="empty-state">No data.</p>'; return; }
+  const max = Math.max(...j.data.map(r => r.total_reservations));
+  el.innerHTML = `<table class="tbl">
+    <thead><tr><th>Table</th><th>Capacity</th><th>Location</th><th>Reservations</th><th>Usage</th></tr></thead>
+    <tbody>${j.data.map(r => `<tr>
+      <td><strong>${r.table_number}</strong></td>
+      <td>${r.capacity}</td>
+      <td><span class="badge badge-confirmed">${r.location}</span></td>
+      <td style="font-family:var(--font-mono)">${r.total_reservations}</td>
+      <td style="min-width:140px">
+        <div style="background:var(--cream);border-radius:20px;height:8px;overflow:hidden">
+          <div style="background:var(--sage);height:100%;width:${max?((r.total_reservations/max*100).toFixed(1)):'0'}%;border-radius:20px"></div>
+        </div>
+      </td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+async function loadCLV() {
+  const j = await api('/api/admin/clv');
+  const el = document.getElementById('clv-body');
+  if (!j.success || !j.data.length) { el.innerHTML='<p class="empty-state">No data.</p>'; return; }
+  el.innerHTML = `<table class="tbl">
+    <thead><tr><th>#</th><th>Customer</th><th>Email</th><th>Reservations</th><th>Orders</th><th>Lifetime Spend</th><th>Last Visit</th></tr></thead>
+    <tbody>${j.data.map((r,i) => `<tr>
+      <td style="color:var(--muted)">${i+1}</td>
+      <td><strong>${r.name}</strong></td>
+      <td style="font-family:var(--font-mono);font-size:.78rem;color:var(--muted)">${r.email}</td>
+      <td style="font-family:var(--font-mono)">${r.total_reservations}</td>
+      <td style="font-family:var(--font-mono)">${r.total_orders}</td>
+      <td style="font-family:var(--font-mono);color:var(--gold);font-weight:500">PKR ${Number(r.lifetime_spend).toLocaleString()}</td>
+      <td style="font-size:.85rem">${r.last_visit}</td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+async function loadRatings() {
+  const j = await api('/api/admin/ratings');
+  const el = document.getElementById('ratings-body');
+  if (!j.success || !j.data.length) { el.innerHTML='<p class="empty-state">No ratings yet.</p>'; return; }
+  
+  // Set rating KPI for current admin's restaurant
+  const me = await api('/api/auth/me');
+  if (me.success) {
+    const myRating = j.data.find(r => r.restaurant_id == me.data.restaurant_id);
+    if (myRating) document.getElementById('kpi-rating').textContent = myRating.avg_rating || '—';
+  }
+
+  el.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1.5rem">
+    ${j.data.map(r => `
+      <div class="card">
+        <div style="font-size:1.4rem;font-weight:300;margin-bottom:.5rem">${r.name}</div>
+        <div class="stars" style="font-size:1.5rem;margin-bottom:.5rem">${renderStars(Math.round(r.avg_rating||0))}</div>
+        <div style="font-size:2rem;font-family:var(--font-serif);font-weight:300;color:var(--gold)">${r.avg_rating||'—'}</div>
+        <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--muted);margin-top:.3rem">
+          ${r.review_count} reviews · ${r.rating_label}
+        </div>
+      </div>
+    `).join('')}
+  </div>`;
+}
+</script>
+{% endblock %}

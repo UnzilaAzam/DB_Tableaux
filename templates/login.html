@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Login — Tableaux{% endblock %}
+{% block extra_head %}
+<style>
+.auth-wrap {
+  min-height: calc(100vh - 60px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 2rem;
+  background: radial-gradient(ellipse at 60% 40%, rgba(201,168,76,.07) 0%, transparent 60%), var(--paper);
+}
+.auth-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 2.5rem;
+  width: min(420px, 100%);
+  box-shadow: 0 8px 48px rgba(14,12,9,.08);
+}
+.auth-logo { text-align: center; margin-bottom: 2rem; }
+.auth-logo-text { font-size: 2rem; font-weight: 300; color: var(--gold); letter-spacing: .1em; }
+.auth-logo-text em { font-style: italic; font-weight: 600; }
+.auth-title { font-size: 1.5rem; font-weight: 300; text-align: center; margin-bottom: .4rem; }
+.auth-sub { text-align: center; font-size: .9rem; color: var(--muted); font-style: italic; margin-bottom: 2rem; }
+.auth-footer { text-align: center; margin-top: 1.5rem; font-size: .9rem; color: var(--muted); }
+.auth-footer a { color: var(--gold); text-decoration: none; }
+.demo-box {
+  background: var(--cream);
+  border: 1px dashed var(--border);
+  border-radius: var(--r);
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.demo-box strong { color: var(--ink); }
+</style>
+{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-box">
+    <div class="auth-logo">
+      <div class="auth-logo-text">Table<em>aux</em></div>
+    </div>
+    <h1 class="auth-title">Welcome Back</h1>
+    <p class="auth-sub">Sign in to manage your reservations</p>
+
+    <div class="demo-box">
+      <strong>Demo Credentials</strong><br>
+      Customer: sara@mail.com / password123<br>
+      Staff:&nbsp;&nbsp;&nbsp; nadia@aurorabay.com / password123<br>
+      Admin:&nbsp;&nbsp;&nbsp; unzila@aurorabay.com / password123
+    </div>
+
+    <form id="login-form">
+      <div class="form-group">
+        <label>Email Address</label>
+        <input type="email" id="email" placeholder="your@email.com" required>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="password" placeholder="••••••••" required>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:.8rem">
+        Sign In
+      </button>
+    </form>
+    <p class="auth-footer">Don't have an account? <a href="/register">Register here</a></p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('login-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button');
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  const j = await api('/api/auth/login', 'POST', {
+    email: document.getElementById('email').value,
+    password: document.getElementById('password').value
+  });
+  btn.disabled = false; btn.textContent = 'Sign In';
+  if (!j.success) { toast(j.error, 'error'); return; }
+  toast(`Welcome back, ${j.data.name}!`, 'success');
+  setTimeout(() => {
+    const role = j.data.role;
+    if (role === 'customer') window.location.href = '/customer';
+    else if (role === 'admin') window.location.href = '/admin';
+    else window.location.href = '/staff';
+  }, 600);
+});
+</script>
+{% endblock %}
